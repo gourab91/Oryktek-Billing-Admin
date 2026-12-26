@@ -1,0 +1,19 @@
+# Stage 1: Build static React Admin Portal
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+ARG VITE_BILLING_ADMIN_API_URL
+ENV VITE_BILLING_ADMIN_API_URL=$VITE_BILLING_ADMIN_API_URL
+
+COPY package.json ./
+RUN npm install --no-audit --no-fund
+
+COPY . .
+RUN npm run build
+
+# Stage 2: Serve static files via lightweight Nginx (NO Node runtime, NO DB access)
+FROM nginx:alpine AS runner
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
