@@ -236,6 +236,15 @@ export interface EntitlementSummaryDTO {
   isLaunchPromo: boolean;
   isLifetime: boolean;
   currentPeriodEnd: string | null;
+  daysRemaining: number | null;
+  inGracePeriod: boolean;
+  gracePeriodEnd: string | null;
+  needsResubscribe: boolean;
+  autoRenew: boolean;
+  lastExpiredPlanName: string | null;
+  scheduledPlanCode: string | null;
+  scheduledPlanName: string | null;
+  scheduledStartAt: string | null;
   activeAddons: string[];
   features: Record<string, boolean | number>;
 }
