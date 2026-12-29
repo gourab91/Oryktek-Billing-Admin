@@ -85,6 +85,16 @@ export const CouponsView: React.FC = () => {
     setter(list.includes(planId) ? list.filter((id) => id !== planId) : [...list, planId]);
   };
 
+  // Auto-clear selected plan IDs when switching apps so stale IDs from another app are not submitted
+  useEffect(() => {
+    setEligiblePlanIds((prev) =>
+      prev.filter((id) => {
+        const p = plans.find((pl) => pl.id === id);
+        return p ? !appId || p.appId === appId : false;
+      })
+    );
+  }, [appId, plans]);
+
   // Auto-remove yearly interval/plans if user switches to a 100% / free coupon
   useEffect(() => {
     if (!isFullFreeSelection) return;
@@ -420,6 +430,9 @@ export const CouponsView: React.FC = () => {
                       className="accent-[#1D4ED8]"
                     />
                     <span className="font-semibold text-[#0F172A]">{p.name}</span>
+                    <span className="text-[10px] text-[#64748B] capitalize">
+                      {p.billingInterval}
+                    </span>
                     {p.planType === 'addon' && (
                       <span className="text-[10px] text-[#B45309] font-bold">Add-on</span>
                     )}
