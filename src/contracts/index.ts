@@ -223,6 +223,45 @@ export interface CustomerDTO {
   updatedAt: string;
 }
 
+export interface ActiveAddonDetailDTO {
+  planId: string;
+  planCode: string;
+  planName: string;
+  billingInterval: BillingInterval;
+  currency: string;
+  amountMinor: number;
+  currentPeriodEnd: string | null;
+}
+
+export interface RenewalCartDTO {
+  currency: string;
+  basePlan: {
+    planId: string;
+    planCode: string;
+    planName: string;
+    billingInterval: BillingInterval;
+    amountMinor: number;
+  };
+  addons: Array<{
+    planId: string;
+    planCode: string;
+    planName: string;
+    billingInterval: BillingInterval;
+    amountMinor: number;
+  }>;
+  appliedCoupon: {
+    code: string;
+    name: string;
+    discountType: CouponDiscountType;
+    freeDurationDays: number | null;
+    requiresPaymentMethod: boolean;
+  } | null;
+  subtotalMinor: number;
+  discountMinor: number;
+  totalMinor: number;
+  nextPeriodEnd: string | null;
+}
+
 export interface EntitlementSummaryDTO {
   appKey: string;
   customerId: string;
@@ -246,6 +285,9 @@ export interface EntitlementSummaryDTO {
   scheduledPlanName: string | null;
   scheduledStartAt: string | null;
   activeAddons: string[];
+  activeAddonDetails?: ActiveAddonDetailDTO[];
+  availableAddonsCount?: number;
+  canRenew?: boolean;
   features: Record<string, boolean | number>;
 }
 
