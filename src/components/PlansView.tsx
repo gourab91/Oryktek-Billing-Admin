@@ -545,7 +545,7 @@ export const PlansView: React.FC = () => {
                     setNewPlanCode(`${prefix}${slugifyCode(e.target.value)}`);
                   }
                 }}
-                placeholder="e.g. Family Monthly"
+                placeholder="e.g. OryFend Pro Monthly"
                 className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
               />
             </div>
