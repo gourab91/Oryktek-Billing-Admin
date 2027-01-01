@@ -288,6 +288,9 @@ export interface EntitlementSummaryDTO {
   activeAddonDetails?: ActiveAddonDetailDTO[];
   availableAddonsCount?: number;
   canRenew?: boolean;
+  paymentInProgress?: boolean;
+  paymentInProgressUntil?: string | null;
+  paymentInProgressPlanName?: string | null;
   features: Record<string, boolean | number>;
 }
 
