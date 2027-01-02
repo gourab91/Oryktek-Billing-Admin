@@ -119,6 +119,7 @@ export interface PlanCategoryDTO {
   slug: string;
   name: string;
   description: string;
+  imageUrl: string | null;
   sortOrder: number;
   isVisible: boolean;
   isActive: boolean;

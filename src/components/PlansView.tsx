@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import type {
   AppDTO,
   BillingInterval,
@@ -15,6 +15,46 @@ function slugifyCode(raw: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+}
+
+async function compressImageFileToDataUrl(file: File, maxDim = 512): Promise<string> {
+  if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+    throw new Error('Please select a PNG, JPG, or WebP image.');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image.'));
+      el.src = objectUrl;
+    });
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+    const targetW = Math.max(1, Math.round(img.width * scale));
+    const targetH = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas context unavailable.');
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    // Prefer WebP for tiny size; fallback to PNG if browser returns empty/oversized
+    let out = canvas.toDataURL('image/webp', 0.86);
+    if (!out.startsWith('data:image/webp') || out.length > 520_000) {
+      out = canvas.toDataURL('image/jpeg', 0.84);
+    }
+    if (out.length > 590_000) {
+      out = canvas.toDataURL('image/jpeg', 0.72);
+    }
+    if (out.length > 590_000) {
+      throw new Error('Image is still too large after compression. Try a smaller file.');
+    }
+    return out;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export const PlansView: React.FC = () => {
@@ -33,8 +73,10 @@ export const PlansView: React.FC = () => {
   const [catSlug, setCatSlug] = useState('');
   const [catSlugTouched, setCatSlugTouched] = useState(false);
   const [catDesc, setCatDesc] = useState('');
+  const [catImageUrl, setCatImageUrl] = useState<string | null>(null);
   const [catSortOrder, setCatSortOrder] = useState('0');
   const [catSaving, setCatSaving] = useState(false);
+  const [uploadingCatId, setUploadingCatId] = useState<string | null>(null);
 
   // Inline Edit Category state
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
@@ -139,6 +181,7 @@ export const PlansView: React.FC = () => {
           name: catName.trim(),
           slug: slugifyCode(catSlug || catName),
           description: catDesc.trim(),
+          imageUrl: catImageUrl,
           sortOrder: Number.parseInt(catSortOrder, 10) || 0,
           isVisible: true,
           isActive: true,
@@ -148,6 +191,7 @@ export const PlansView: React.FC = () => {
       setCatSlug('');
       setCatSlugTouched(false);
       setCatDesc('');
+      setCatImageUrl(null);
       setCatSortOrder('0');
       setShowAddCategory(false);
       setNotice('Category created.');
@@ -342,6 +386,44 @@ export const PlansView: React.FC = () => {
     }
   };
 
+  const handleCategoryImageUpload = async (cat: PlanCategoryDTO, file: File | null) => {
+    if (!file) return;
+    setError(null);
+    setNotice(null);
+    setUploadingCatId(cat.id);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 512);
+      await apiRequest(`/admin/v1/categories/${cat.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ imageUrl: dataUrl }),
+      });
+      setNotice(`Uploaded image for category "${cat.name}".`);
+      await loadCatalog(selectedAppId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload category image.');
+    } finally {
+      setUploadingCatId(null);
+    }
+  };
+
+  const handleRemoveCategoryImage = async (cat: PlanCategoryDTO) => {
+    setError(null);
+    setNotice(null);
+    setUploadingCatId(cat.id);
+    try {
+      await apiRequest(`/admin/v1/categories/${cat.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ imageUrl: null }),
+      });
+      setNotice(`Removed image from category "${cat.name}".`);
+      await loadCatalog(selectedAppId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to remove category image.');
+    } finally {
+      setUploadingCatId(null);
+    }
+  };
+
   const toggleCategoryField = async (
     cat: PlanCategoryDTO,
     field: 'isActive' | 'isVisible',
@@ -487,6 +569,47 @@ export const PlansView: React.FC = () => {
             placeholder="Short description (optional)"
             className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
           />
+          <div className="flex flex-wrap items-center gap-3">
+            {catImageUrl && (
+              <img
+                src={catImageUrl}
+                alt="Category preview"
+                className="w-12 h-12 rounded-xl object-cover border border-[#CBD5E1]"
+              />
+            )}
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] text-xs font-semibold text-[#0F172A] cursor-pointer">
+              <ImagePlus className="w-4 h-4 text-[#1D4ED8]" />
+              {catImageUrl ? 'Change Image' : 'Upload Category Image'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  e.target.value = '';
+                  if (!file) return;
+                  void compressImageFileToDataUrl(file, 512)
+                    .then((url) => setCatImageUrl(url))
+                    .catch((err) =>
+                      setError(err instanceof Error ? err.message : 'Could not load image.')
+                    );
+                }}
+              />
+            </label>
+            {catImageUrl && (
+              <button
+                type="button"
+                onClick={() => setCatImageUrl(null)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove
+              </button>
+            )}
+            <span className="text-[11px] text-[#64748B]">
+              PNG, JPG, or WebP (auto-resized to 512px)
+            </span>
+          </div>
           <div className="flex justify-end">
             <button
               type="submit"
@@ -736,9 +859,20 @@ export const PlansView: React.FC = () => {
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-start gap-2">
+                  <div className="flex items-center gap-3">
+                    {cat.imageUrl ? (
+                      <img
+                        src={cat.imageUrl}
+                        alt={cat.name}
+                        className="w-12 h-12 rounded-xl object-cover border border-[#CBD5E1] bg-white shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl border border-dashed border-[#CBD5E1] bg-white flex items-center justify-center text-[#94A3B8] shrink-0">
+                        <ImagePlus className="w-5 h-5" />
+                      </div>
+                    )}
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-bold text-[#0F172A]">{cat.name}</h3>
                         <button
                           type="button"
@@ -749,6 +883,36 @@ export const PlansView: React.FC = () => {
                           <Pencil className="w-3 h-3" />
                           Rename
                         </button>
+                        <label className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D] hover:underline cursor-pointer">
+                          <ImagePlus className="w-3 h-3" />
+                          {uploadingCatId === cat.id
+                            ? 'Uploading...'
+                            : cat.imageUrl
+                              ? 'Change Image'
+                              : 'Upload Image'}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            disabled={uploadingCatId === cat.id}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0] ?? null;
+                              e.target.value = '';
+                              void handleCategoryImageUpload(cat, file);
+                            }}
+                          />
+                        </label>
+                        {cat.imageUrl && (
+                          <button
+                            type="button"
+                            disabled={uploadingCatId === cat.id}
+                            onClick={() => void handleRemoveCategoryImage(cat)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Remove
+                          </button>
+                        )}
                       </div>
                       <p className="text-xs text-[#64748B]">{cat.description}</p>
                     </div>
